@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brainrot Fusion Calculator</title>
+<meta name="claude:search" content="Calculator for Brainrot star fusion in PUBG. Import an Excel list with pictures, work out how many lower-star copies a target needs, and total base coin income with a bonus.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#eef0f8;--card:#fff;--ink:#1b1c3a;--mut:#5d5f80;--line:#cfd2e6;--red:#d7263d;--gold:#b77900;box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15162b;--card:#202240;--ink:#eef0ff;--mut:#a7a9cc;--line:#383b66;--red:#ff5c70;--gold:#ffc247;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#15162b;--card:#202240;--ink:#eef0ff;--mut:#a7a9cc;--line:#383b66;--red:#ff5c70;--gold:#ffc247;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}h1{margin:8px 0;color:var(--red)}h2{font-size:1.2rem;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+button{cursor:pointer}label{display:inline-block;margin:0 10px 8px 0;color:var(--mut)}label>*{display:block;color:var(--ink)}
+input[type=number]{width:90px}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+.big{font-size:2rem;font-weight:800;color:var(--gold)}.hero{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:3px solid var(--red)}small,.mut{color:var(--mut)}
+</style></head><body><main>
+<h1>Brainrot Fusion Calculator</h1>
+<section><h2>Your brainrot list</h2>
+<label>Excel file<input type="file" id="xl" accept=".xlsx,.xls,.csv"></label>
+<label>Pictures (select all)<input type="file" id="pics" accept="image/*" multiple></label>
+<div id="msg" class="mut" role="status"></div>
+<button id="reset">Clear saved data</button></section>
+
+<section><h2>Red brainrot</h2><div class="hero"><span id="pic"></span><label>Brainrot<select id="rot"></select></label></div>
+<div class="wrap"><table id="levels"></table></div></section>
+
+<section><h2>How many do I need to fuse?</h2>
+<label>Target star<select id="target"></select></label><label>Copies wanted<input type="number" id="copies" min="1" value="1"></label>
+<div class="wrap"><table id="need"></table></div>
+<p>Already own some? Enter how many at each star.</p><div id="own"></div><div id="left"></div></section>
+
+<section><h2>My base income</h2>
+<label>Base bonus %<input type="number" id="bonus" value="960" min="0"></label>
+<label>How the bonus applies<select id="mode"><option value="add">Extra on top (960% = ×10.6)</option><option value="total">Total multiplier (960% = ×9.6)</option></select></label>
+<div id="slots"></div><button id="add">Add brainrot to base</button>
+<div id="income"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),stars=[0,1,2,3,4,5,6],KEY='brainrot-v1';
+const sample={name:'Dragon (sample)',img:'dragon.png',e:[8.22e6,18e6,40e6,88e6,195e6,430e6,950e6]};
+let data={rots:[sample],pics:{},slots:[{n:sample.name,s:3,q:3}],bonus:'960',mode:'add'};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.rots.length)data=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('msg').textContent='Could not save in this browser. Import the files again next visit.'}};
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U={K:1e3,M:1e6,B:1e9,T:1e12};
+function parse(v){const m=String(v??'').replace(/,/g,'').trim().toUpperCase().match(/^([\d.]+)\s*([KMBT]?)(\/S)?$/);if(!m||isNaN(+m[1]))return null;return +m[1]*U[m[2]||'M']}
+function fmt(n){if(n==null)return'—';for(const u of['T','B','M','K'])if(n>=U[u])return +(n/U[u]).toFixed(2)+u;return String(+n.toFixed(2))}
+const file=p=>String(p||'').split(/[\\/]/).pop().toLowerCase();
+const find=n=>data.rots.find(r=>r.name===n)||data.rots[0];
+const img=r=>data.pics[file(r.img)]?`<img src="${data.pics[file(r.img)]}" alt="${esc(r.name)}">`:'';
+const opts=(a,sel,f=x=>x)=>a.map(x=>`<option value="${esc(x)}"${x==sel?' selected':''}>${esc(f(x))}</option>`).join('');
+
+function levels(){const r=find($('rot').value);$('pic').innerHTML=img(r);
+$('levels').innerHTML='<tr><th>Star</th><th>Coins/sec</th><th>0★ copies used</th></tr>'+stars.map(s=>`<tr><td>${s}★${s==6?' max':''}</td><td>${fmt(r.e[s])}</td><td>${2**s}</td></tr>`).join('')}
+function need(){const T=+$('target').value,n=Math.max(1,Math.floor(+$('copies').value)||1);
+$('need').innerHTML='<tr><th>If you collect only</th><th>You need</th></tr>'+stars.filter(s=>s<=T).map(s=>`<tr><td>${s}★</td><td>${n*2**(T-s)}</td></tr>`).join('');
+let have=0;document.querySelectorAll('.own').forEach(i=>{const s=+i.dataset.s;i.parentNode.hidden=s>T;if(s<=T)have+=Math.max(0,Math.floor(+i.value)||0)*2**s});
+const miss=Math.max(0,n*2**T-have);
+$('left').innerHTML=miss?`<div class="big">${miss} more 0★</div><span class="mut">or any mix of stars worth ${miss} 0★ copies</span>`:'<div class="big">You have enough</div>'}
+function slots(){$('slots').innerHTML=data.slots.map((x,i)=>`<div data-i="${i}"><label>Brainrot<select data-k="n">${opts(data.rots.map(r=>r.name),x.n)}</select></label><label>Star<select data-k="s">${opts(stars,x.s,s=>s+'★')}</select></label><label>Quantity<input type="number" min="0" data-k="q" value="${+x.q}"></label><button data-del="${i}">Remove</button></div>`).join('');income()}
+function income(){const b=Math.max(0,+data.bonus||0)/100,m=data.mode=='add'?1+b:b;let base=0,miss=[];
+data.slots.forEach(x=>{const v=find(x.n).e[x.s];if(v==null)miss.push(`${x.n} ${x.s}★`);else base+=v*Math.max(0,+x.q||0)});
+const t=base*m;$('income').innerHTML=`<div class="big">${fmt(t)} /sec</div><small>${fmt(base)}/sec before bonus, ×${+m.toFixed(2)}</small>`+(miss.length?`<p>Not counted, no value in your file: ${esc(miss.join(', '))}</p>`:'')+'<table>'+[['1 minute',60],['15 minutes',900],['30 minutes',1800],['1 hour',3600]].map(([l,s])=>`<tr><td>${l}</td><td>${fmt(t*s)}</td></tr>`).join('')+'</table>'}
+function all(){const cur=$('rot').value;$('rot').innerHTML=opts(data.rots.map(r=>r.name),cur);$('bonus').value=data.bonus;$('mode').value=data.mode;levels();need();slots()}
+
+$('target').innerHTML=opts(stars,3,s=>s+'★');
+$('own').innerHTML=stars.map(s=>`<label>${s}★<input type="number" min="0" value="0" class="own" data-s="${s}"></label>`).join('');
+$('rot').onchange=levels;$('target').onchange=$('copies').oninput=$('own').oninput=need;
+$('bonus').oninput=e=>{data.bonus=e.target.value;save();income()};
+$('mode').onchange=e=>{data.mode=e.target.value;save();income()};
+$('slots').oninput=e=>{const k=e.target.dataset.k;if(!k)return;data.slots[e.target.closest('[data-i]').dataset.i][k]=e.target.value;save();income()};
+$('slots').onclick=e=>{const i=e.target.dataset.del;if(i!=null){data.slots.splice(i,1);save();slots()}};
+$('add').onclick=()=>{data.slots.push({n:$('rot').value,s:3,q:1});save();slots()};
+$('xl').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{
+const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+const rots=rows.slice(1).filter(r=>r[0]).map(r=>({name:String(r[0]).trim(),img:r[1],e:stars.map(s=>parse(r[2+s]))}));
+if(!rots.length)throw 0;data.rots=rots;data.slots=[{n:rots[0].name,s:3,q:3}];$('msg').textContent=`Loaded ${rots.length} brainrots.`;save();all()}
+catch(x){$('msg').textContent='No brainrots found. Use the template columns, with names starting in row 2.'}};
+$('pics').onchange=async e=>{let n=0;for(const f of e.target.files){try{const b=await createImageBitmap(f),c=document.createElement('canvas'),m=Math.min(b.width,b.height);c.width=c.height=144;c.getContext('2d').drawImage(b,(b.width-m)/2,(b.height-m)/2,m,m,0,0,144,144);data.pics[file(f.name)]=c.toDataURL('image/jpeg',.8);n++}catch(x){}}
+$('msg').textContent=`Added ${n} pictures.`;save();all()};
+$('reset').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}location.reload()};
+all();
+</script></body></html>
