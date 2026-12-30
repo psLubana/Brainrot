@@ -1,0 +1,2 @@
+# Brainrot
+Brainrot Calculator
